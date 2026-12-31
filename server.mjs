@@ -9,7 +9,7 @@ const port = Number(process.env.PORT) || 4173;
 
 createServer(async (req, res) => {
   const path = new URL(req.url, 'http://localhost').pathname;
-  const files = { '/': 'index.html', '/index.html': 'index.html', '/styles.css': 'styles.css', '/app.js': 'app.js' };
+  const files = { '/': 'index.html', '/index.html': 'index.html', '/styles.css': 'styles.css', '/app.js': 'app.js', '/cloud.js': 'cloud.js', '/config.js': 'config.js', '/vendor/qrcode.min.js': 'vendor/qrcode.min.js' };
   const file = files[path];
   if (!file) { res.writeHead(404); res.end('Nicht gefunden'); return; }
   try {

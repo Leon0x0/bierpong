@@ -1,0 +1,47 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function parent(code) { return get(/databases/$(database)/documents/tournaments/$(code)).data; }
+    function validTip(code, tipId) {
+      let tip = request.resource.data;
+      let event = parent(code);
+      return signedIn()
+        && tip.keys().hasOnly(['uid', 'nickname', 'teamId', 'matchId', 'targetId', 'cups', 'a', 'b'])
+        && tip.keys().hasAll(['uid', 'nickname', 'teamId', 'matchId', 'targetId', 'cups', 'a', 'b'])
+        && tip.uid == request.auth.uid
+        && tip.nickname is string && tip.nickname.size() > 0 && tip.nickname.size() <= 24
+        && tip.matchId is string && tip.teamId is string && tip.targetId is string
+        && tip.cups is int && tip.cups >= 0 && tip.cups <= 6
+        && event.locked.keys().hasAny([tip.matchId])
+        && (event.locked[tip.matchId] == false || event.adminUid == request.auth.uid)
+        && event.teamIds.hasAny([tip.teamId])
+        && tip.a == event.matchTeams[tip.matchId][0]
+        && tip.b == event.matchTeams[tip.matchId][1]
+        && event.matchTeams[tip.matchId].hasAny([tip.targetId])
+        && tipId == tip.matchId + '_' + tip.teamId + '_' + tip.a + '_' + tip.b;
+    }
+
+    match /tournaments/{code} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn()
+        && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && code.matches('^[A-Z0-9]{8}$')
+        && request.resource.data.adminUid == request.auth.uid;
+      allow update: if signedIn()
+        && resource.data.adminUid == request.auth.uid
+        && request.resource.data.adminUid == resource.data.adminUid;
+      allow delete: if signedIn() && resource.data.adminUid == request.auth.uid;
+
+      match /tips/{tipId} {
+        allow read: if signedIn();
+        allow create: if validTip(code, tipId);
+        allow update: if signedIn()
+          && resource.data.uid == request.auth.uid
+          && validTip(code, tipId);
+        allow delete: if false;
+      }
+    }
+  }
+}
