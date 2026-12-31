@@ -4,13 +4,11 @@ Statische deutsche Turnier-App auf GitHub Pages. Die öffentliche Adresse ist **
 
 ## Gemeinsamen Stand einrichten
 
-Für die Synchronisierung wird ein eigenes [Firebase-Projekt](https://console.firebase.google.com/) im kostenlosen Spark-Tarif benötigt. Es gibt im Repo noch **keine** Projektkonfiguration; bis sie eingetragen ist, zeigt die App den fehlenden Datenspeicher deutlich an.
+Die App nutzt das Firebase-Projekt **bierpong-turnier-19dbb** im kostenlosen Spark-Tarif. Firestore liegt in Frankfurt. Anonyme Anmeldung für Gäste, Google-Anmeldung für den Admin, die veröffentlichte Domain und die Regeln aus [firestore.rules](firestore.rules) sind eingerichtet. Die öffentliche Web-App-Konfiguration steht in [config.js](config.js). Diese Kennungen sind keine geheimen Service-Account-Schlüssel. **Niemals** einen privaten Service-Account-Schlüssel ins Repo legen.
 
-1. Firebase-Projekt erstellen. Unter **Build → Firestore Database** eine Datenbank anlegen.
-2. Unter **Authentication → Sign-in method** die Anbieter **Anonymous** für Gäste und **Google** für den Admin aktivieren. Unter **Authentication → Settings → Authorized domains** `leon0x0.github.io` ergänzen. Für lokale Anmeldung optional auch `localhost` freigeben.
-3. Die Regeln aus [firestore.rules](firestore.rules) in **Firestore Database → Rules** einfügen und veröffentlichen. Die Regeln erlauben Gästen nur eigene Tipps vor Spielbeginn; Turnierstand, Zeiten und Ergebnisse darf nur das Google-Konto ändern, das das Turnier erstellt hat.
-4. In den Projekteinstellungen eine **Web-App** registrieren. Die dort angezeigten Werte `apiKey`, `authDomain`, `projectId` und `appId` in [config.js](config.js) eintragen, committen und nach `main` pushen. Das sind öffentliche Firebase-Web-App-Kennungen, keine geheimen Service-Account-Schlüssel. **Niemals** einen privaten Service-Account-Schlüssel ins Repo legen.
-5. Die GitHub-Pages-Seite öffnen. Als Admin mit Google anmelden, Turnier erstellen und den QR-Code oder Link teilen. Gäste geben nur Spitzname und Turniercode ein.
+Die [GitHub-Pages-Seite](https://leon0x0.github.io/bierpong/) öffnen, als Admin mit Google anmelden, ein Turnier erstellen und den QR-Code oder Link teilen. Gäste geben nur Spitzname und Turniercode ein. Der Admin muss dasselbe Google-Konto verwenden, mit dem er das Turnier erstellt hat.
+
+Für ein späteres eigenes Firebase-Projekt müssen Web-App-Konfiguration, Firestore-Regeln sowie die Anbieter **Anonym** und **Google** in Firebase eingerichtet und die veröffentlichte Domain unter **Authentication → Einstellungen → Autorisierte Domains** ergänzt werden.
 
 Wenn du die Seite später anderswo veröffentlichst, ändere `PUBLIC_URL` in [config.js](config.js) auf die echte HTTPS-Adresse. Bei leerer oder lokaler Adresse zeigt die App ausdrücklich keinen QR-Code an.
 
