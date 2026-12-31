@@ -17,7 +17,7 @@ let legacyState;
 try { legacyState = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { legacyState = null; }
 if (!legacyState || !Array.isArray(legacyState.teams) || !Array.isArray(legacyState.matches)) legacyState = null;
 let state = null;
-let code = localStorage.getItem(ROOM_KEY) || '';
+let code = new URLSearchParams(location.search).get('code')?.toUpperCase() || localStorage.getItem(ROOM_KEY) || '';
 let nickname = localStorage.getItem(NAME_KEY) || '';
 let user = null;
 let unsubscribe = null;
@@ -30,7 +30,6 @@ let selectedMatch = null;
 let activeTab = 'team';
 let toastTimer;
 let lastNotice = '';
-let lastBlocks = '';
 
 function isAdmin() { return !!state && !!user && user.uid === state.adminUid; }
 function save() {
@@ -67,6 +66,7 @@ function openTournament(nextCode) {
   activeTab = 'team'; selectedMatch = null;
   code = nextCode.toUpperCase();
   localStorage.setItem(ROOM_KEY, code);
+  history.replaceState(null, '', `${location.pathname}?code=${encodeURIComponent(code)}`);
   state = null; remoteTips = []; players = []; joinError = '';
   unsubscribe = listen(code, (data) => {
     if (!data) { state = null; joinError = 'Turniercode nicht gefunden.'; render(); return; }
@@ -183,14 +183,6 @@ function noticeHtml() {
   }
   return `<div class="notice next"><div><strong>Alle Vorrundenblöcke sind gestartet</strong><p>Tragt die offenen Ergebnisse ein, damit das Finale feststeht.</p></div></div>`;
 }
-function blockStatus(index) {
-  const now = Date.now(), time = new Date(state.blockTimes[index]).getTime();
-  const nextTime = index < 2 ? new Date(state.blockTimes[index + 1]).getTime() : Infinity;
-  return now >= time && now < nextTime ? 'current' : now < time ? 'upcoming' : '';
-}
-function blockCards() {
-  return state.blockTimes.map((time, index) => `<div class="block ${blockStatus(index)}"><small>VORRUNDE · BLOCK ${index + 1}</small><b>${dateText(time)} Uhr</b><p>${state.matches.filter((match) => match.block === index).length} Partien · ${state.matches.filter((match) => match.block === index && match.result).length} erledigt</p></div>`).join('');
-}
 function standingsHtml() {
   const rows = standings();
   return `<div class="rule"><p><strong>So wird gewertet:</strong> Sieg 3, Unentschieden 1 Spielpunkt. Pro Team ist vor jeder Partie ein Tipp möglich, abgegeben mit Spitznamen. Die Teamzugehörigkeit wird nicht geprüft. Exakt getippte Becherzahl: +2 Bonuspunkte, um einen Becher daneben: +1. Sonst 0. Die Tipps zählen für das tippende Team, auch wenn es nicht mitspielt. Reihenfolge: Gesamtpunkte, Spielpunkte, Becherdifferenz, getroffene Becher, Teamname. Die besten zwei spielen das Finale.</p></div>
@@ -204,16 +196,14 @@ function scheduleForm() {
   return `<form id="schedule-form"><div class="schedule-fields">${state.blockTimes.map((time, index) => `<div class="field"><label for="block-${index}">Block ${index + 1}</label><input id="block-${index}" name="block-${index}" type="datetime-local" value="${esc(time)}" required></div>`).join('')}</div><button class="btn" type="submit">Zeiten speichern</button><p class="error" id="schedule-error" role="alert"></p></form>`;
 }
 function playersHtml() {
-  return `<p><strong>${players.length} angemeldet</strong> · ${state.teamCount} Teams geplant</p><div class="player-list">${players.length ? players.map((player) => `<span class="team-chip">${esc(player.nickname)}</span>`).join('') : '<p class="muted">Noch niemand angemeldet.</p>'}</div>`;
+  return `<p><strong>${players.length} angemeldet</strong></p><div class="player-list">${players.length ? players.map((player) => `<span class="team-chip">${esc(player.nickname)}</span>`).join('') : '<p class="muted">Noch niemand angemeldet.</p>'}</div>`;
 }
 function teamsHtml() {
   return `<section class="section" id="teams"><div class="section-head"><h2>Ausgeloste Teams</h2></div><div class="team-grid">${state.teams.map((item) => `<div class="panel"><h3>${esc(item.name)}</h3><p>${item.players.map(esc).join(' · ')}</p></div>`).join('')}</div></section>`;
 }
 function waitingHtml() {
   const registered = players.some((player) => player.uid === user?.uid);
-  return `<section class="hero"><div><div class="eyebrow">${isAdmin() ? 'Admin / Anmeldung' : 'Turnier / Anmeldung'}</div><h1>Alle an Bord?</h1><p>Turniercode: <strong>${esc(code)}</strong>. Die Auslosung startet, sobald alle ihren Namen eingetragen haben.</p></div></section>${shareHtml()}
-  <section class="section"><div class="section-head"><h2>Anmeldungen</h2></div><div class="panel">${playersHtml()}${!registered ? `<form id="player-form"><div class="field"><label for="player-name">Dein Name (falls du mitspielst)</label><input id="player-name" name="name" maxlength="24" value="${esc(nickname)}" required></div><button class="btn" type="submit">Jetzt anmelden</button><p class="error" id="player-error" role="alert"></p></form>` : '<p class="pill live">Du bist angemeldet</p>'}</div></section>
-  ${isAdmin() ? `<section class="section" id="verwaltung"><div class="section-head"><h2>Verwaltung</h2></div><div class="admin-grid"><div class="panel"><h3>Teamanzahl</h3><p>${state.teamCount} Teams</p><h3>Auslosung</h3><p>Alle Namen da? Dann Spieler zufällig verteilen.</p><button class="btn draw-button" data-action="draw" ${players.length < state.teamCount ? 'disabled' : ''}>${players.length < state.teamCount ? `Noch ${state.teamCount - players.length} Anmeldungen nötig` : 'Teams jetzt auslosen'}</button><p class="error" id="draw-error" role="alert"></p></div><div class="panel alt"><h3>Zeitplan</h3>${scheduleForm()}</div></div></section>` : ''}`;
+  return `<section class="section waiting-section"><div class="eyebrow">${isAdmin() ? 'Admin / Vorbereitung' : 'Turnier / Anmeldung'}</div><h1>${isAdmin() ? 'Auf die Spieler warten' : 'Du bist dabei'}</h1><p>Turniercode: <strong>${esc(code)}</strong> · ${state.teamCount} Teams geplant</p><div class="panel"><h2>Anmeldungen</h2>${playersHtml()}${!registered ? `<form id="player-form"><div class="field"><label for="player-name">Dein Name (falls du mitspielst)</label><input id="player-name" name="name" maxlength="24" value="${esc(nickname)}" required></div><button class="btn" type="submit">Jetzt anmelden</button><p class="error" id="player-error" role="alert"></p></form>` : '<p class="pill live">Du bist angemeldet</p>'}${isAdmin() ? `<div class="draw-area"><button class="btn draw-button" data-action="draw" ${players.length < state.teamCount ? 'disabled' : ''}>${players.length < state.teamCount ? `Noch ${state.teamCount - players.length} Anmeldungen nötig` : 'Teams jetzt auslosen'}</button><p class="error" id="draw-error" role="alert"></p></div>` : ''}</div></section>${isAdmin() ? `${shareHtml()}<details class="settings-extra"><summary>Blockzeiten festlegen</summary><div class="panel">${scheduleForm()}</div></details>` : ''}`;
 }
 function lobbyHtml() {
   return `<section class="hero"><div><div class="eyebrow">Turnierabend / Gemeinsam spielen</div><h1>Der nächste<br>Wurf zählt.</h1><p>Trag deinen Namen selbst ein und komm ins Turnier. Zeitplan, Tipps und Rangliste sind auf allen Handys live.</p></div><div class="hero-note"><strong>Heute wird gespielt.</strong>2 bis 10 Teams · 10 Becher pro Team</div></section>${shareHtml()}
@@ -227,9 +217,15 @@ function appHtml() {
     const mine = myTeam();
     return `<section class="team-home"><div class="eyebrow">Deine Auslosung</div><h1>${mine ? `Du bist in ${esc(mine.name)}` : 'Die Teams stehen fest'}</h1>${mine ? `<h2>Deine Teammitglieder</h2><ul class="member-list">${mine.players.map((name) => `<li>${esc(name)}</li>`).join('')}</ul>` : '<p>Du bist keinem Team zugeteilt. Den Spielplan und die Rangliste kannst du trotzdem ansehen.</p>'}<div id="notice" role="status" aria-live="polite">${noticeHtml()}</div></section><details class="other-teams"><summary>Alle Teams ansehen</summary>${teamsHtml()}</details>`;
   }
-  if (activeTab === 'plan') return `<section class="section" id="spielplan"><div class="section-head"><h1>Spielplan</h1><p>Drei Vorrundenblöcke · 10 Becher pro Team</p></div><div id="block-cards" class="block-grid">${blockCards()}</div>${[0, 1, 2].map((block) => `<div class="round-title">Block ${block + 1} <span>${dateText(state.blockTimes[block])} Uhr</span></div><div class="match-list">${state.matches.filter((match) => match.block === block).map((match, index) => matchCard(match, index)).join('')}</div>`).join('')}<div class="round-title">Finale <span>${state.final ? 'Die besten zwei stehen fest' : 'Nach allen Vorrundenergebnissen'}</span></div>${state.final ? matchCard(state.final, 0) : '<div class="empty">Die Finalteams erscheinen nach der Vorrunde.</div>'}</section><div id="match-detail"></div>`;
+  if (activeTab === 'plan') {
+    const openBlock = selectedMatch && selectedMatch !== 'final' ? matchById(selectedMatch)?.block : state.matches.find((match) => !match.result)?.block ?? 0;
+    return `<section class="section" id="spielplan"><div class="section-head"><h1>Spielplan</h1><p>10 Becher pro Team</p></div>${[0, 1, 2].map((block) => {
+      const matches = state.matches.filter((match) => match.block === block);
+      return `<details class="block-group" ${block === openBlock ? 'open' : ''}><summary><strong>Block ${block + 1}</strong><span>${dateText(state.blockTimes[block])} Uhr · ${matches.filter((match) => match.result).length}/${matches.length} erledigt</span></summary><div class="match-list">${matches.map((match, index) => matchCard(match, index)).join('') || '<p class="muted">Keine Partien in diesem Block.</p>'}</div></details>`;
+    }).join('')}<div class="round-title">Finale <span>${state.final ? 'Die besten zwei stehen fest' : 'Nach allen Vorrundenergebnissen'}</span></div>${state.final ? matchCard(state.final, 0) : '<div class="empty">Die Finalteams erscheinen nach der Vorrunde.</div>'}</section>`;
+  }
   if (activeTab === 'ranking') return `<section class="section" id="rangliste"><div class="section-head"><h1>Rangliste</h1><p>Live nach jedem Ergebnis</p></div>${standingsHtml()}</section>`;
-  if (activeTab === 'admin' && isAdmin()) return `<section class="section" id="verwaltung"><div class="section-head"><h1>Admin</h1></div><div class="admin-grid"><div class="panel"><h2>Zeitplan</h2>${scheduleForm()}</div><div class="panel alt"><h2>Einladung</h2><p>Turniercode: <strong>${esc(code)}</strong></p>${shareHtml()}</div></div><div class="panel"><h2>Hinweise</h2><button class="btn secondary" data-action="notifications">${state.notifications ? 'Benachrichtigungen ausschalten' : 'Browser-Benachrichtigungen aktivieren'}</button><p class="help">Hinweise erscheinen bei geöffneter Seite.</p></div><button class="btn ghost" data-action="leave">Anderes Turnier öffnen</button></section>`;
+  if (activeTab === 'admin' && isAdmin()) return `<section class="section" id="verwaltung"><div class="section-head"><h1>Verwaltung</h1></div>${shareHtml()}<div class="panel admin-schedule"><h2>Blockzeiten</h2>${scheduleForm()}</div><details class="settings-extra"><summary>Benachrichtigungen</summary><div class="panel"><button class="btn secondary" data-action="notifications">${state.notifications ? 'Benachrichtigungen ausschalten' : 'Browser-Benachrichtigungen aktivieren'}</button><p class="help">Hinweise erscheinen bei geöffneter Seite.</p></div></details><button class="btn ghost" data-action="leave">Anderes Turnier öffnen</button></section>`;
   activeTab = 'team'; return appHtml();
 }
 function detailHtml(match) {
@@ -254,7 +250,8 @@ function render() {
   }
   if (state && selectedMatch) {
     const match = matchById(selectedMatch);
-    if (match) $('#match-detail').innerHTML = detailHtml(match);
+    const card = document.querySelector(`[data-match="${selectedMatch}"]`);
+    if (match && card) card.insertAdjacentHTML('afterend', detailHtml(match));
     else selectedMatch = null;
   }
 }
@@ -266,8 +263,6 @@ function refreshClock() {
   });
   const notice = $('#notice'), nextNotice = noticeHtml();
   if (notice && nextNotice !== lastNotice) { notice.innerHTML = nextNotice; lastNotice = nextNotice; }
-  const cards = $('#block-cards'), nextBlocks = blockCards();
-  if (cards && nextBlocks !== lastBlocks) { cards.innerHTML = nextBlocks; lastBlocks = nextBlocks; }
   checkNotifications();
 }
 function checkNotifications() {
@@ -323,8 +318,8 @@ document.addEventListener('click', async (event) => {
     } catch (error) { toast(`Übernahme fehlgeschlagen: ${error.message}`); }
     return;
   }
-  if (action === 'open') { selectedMatch = id; render(); $('#partie')?.scrollIntoView({ behavior: 'smooth' }); return; }
-  if (action === 'close') { selectedMatch = null; $('#match-detail').innerHTML = ''; return; }
+  if (action === 'open') { selectedMatch = id; render(); $('#partie')?.scrollIntoView(); return; }
+  if (action === 'close') { selectedMatch = null; $('#partie')?.remove(); return; }
   if (action === 'notifications') {
     if (!isAdmin()) return;
     if (state.notifications) { state.notifications = false; localStorage.removeItem(NOTIFY_KEY); render(); toast('Benachrichtigungen ausgeschaltet.'); return; }
