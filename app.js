@@ -27,6 +27,7 @@ let cloudReady = false;
 let cloudError = '';
 let joinError = '';
 let selectedMatch = null;
+let activeTab = 'team';
 let toastTimer;
 let lastNotice = '';
 let lastBlocks = '';
@@ -63,6 +64,7 @@ function applyTips() {
 function stopListening() { unsubscribe?.(); unsubscribe = null; }
 function openTournament(nextCode) {
   stopListening();
+  activeTab = 'team'; selectedMatch = null;
   code = nextCode.toUpperCase();
   localStorage.setItem(ROOM_KEY, code);
   state = null; remoteTips = []; players = []; joinError = '';
@@ -116,6 +118,7 @@ function makeMatches(teams) {
   })));
 }
 function team(id) { return state.teams.find((item) => item.id === id); }
+function myTeam() { return state.teams.find((item) => item.memberUids?.includes(user?.uid) || (!item.memberUids && nickname && item.players.includes(nickname))); }
 function standings() {
   return state.teams.map((item) => {
     const row = { team: item, played: 0, wins: 0, draws: 0, losses: 0, hit: 0, conceded: 0, gamePoints: 0, bonus: 0 };
@@ -213,24 +216,21 @@ function waitingHtml() {
   ${isAdmin() ? `<section class="section" id="verwaltung"><div class="section-head"><h2>Verwaltung</h2></div><div class="admin-grid"><div class="panel"><h3>Teamanzahl</h3><p>${state.teamCount} Teams</p><h3>Auslosung</h3><p>Alle Namen da? Dann Spieler zufällig verteilen.</p><button class="btn draw-button" data-action="draw" ${players.length < state.teamCount ? 'disabled' : ''}>${players.length < state.teamCount ? `Noch ${state.teamCount - players.length} Anmeldungen nötig` : 'Teams jetzt auslosen'}</button><p class="error" id="draw-error" role="alert"></p></div><div class="panel alt"><h3>Zeitplan</h3>${scheduleForm()}</div></div></section>` : ''}`;
 }
 function lobbyHtml() {
-  return `<section class="hero"><div><div class="eyebrow">Turnierabend / Gemeinsam spielen</div><h1>Der nächste<br>Wurf zählt.</h1><p>Trag deinen Namen selbst ein und komm ins Turnier. Zeitplan, Tipps und Rangliste sind auf allen Handys live.</p></div><div class="hero-note"><strong>Heute wird gespielt.</strong>2 bis 10 Teams · 6 Becher pro Team</div></section>${shareHtml()}
+  return `<section class="hero"><div><div class="eyebrow">Turnierabend / Gemeinsam spielen</div><h1>Der nächste<br>Wurf zählt.</h1><p>Trag deinen Namen selbst ein und komm ins Turnier. Zeitplan, Tipps und Rangliste sind auf allen Handys live.</p></div><div class="hero-note"><strong>Heute wird gespielt.</strong>2 bis 10 Teams · 10 Becher pro Team</div></section>${shareHtml()}
   ${!configured ? '<div class="notice next"><div><strong>Gemeinsamer Datenspeicher noch nicht eingerichtet</strong><p>Der Admin muss die Firebase-Web-App-Konfiguration in <code>config.js</code> eintragen und die Firestore-Regeln veröffentlichen. Bis dahin ist der Beitritt nicht möglich.</p></div></div>' : ''}
   ${cloudError ? `<div class="notice next"><div><strong>Verbindung fehlgeschlagen</strong><p>${esc(cloudError)}</p></div></div>` : ''}
   <section class="section"><div class="section-head"><div><div class="eyebrow">01 / Beitritt</div><h2>Turnier beitreten</h2></div></div><div class="grid-two"><div class="panel"><form id="join-form"><div class="field"><label for="nickname">Dein Name</label><input id="nickname" name="nickname" maxlength="24" autocomplete="name" value="${esc(nickname)}" placeholder="z. B. Alex" required></div><div class="field detail-section"><label for="join-code">Turniercode</label><input id="join-code" name="code" maxlength="8" autocapitalize="characters" value="${esc(new URLSearchParams(location.search).get('code') || code)}" placeholder="8 Zeichen" required></div><button class="btn detail-section" type="submit" ${!cloudReady ? 'disabled' : ''}>Anmelden</button><p class="error" role="alert">${esc(joinError)}</p></form></div><div class="panel alt"><h3>Für den Admin</h3><p>Mit Google anmelden, Teamanzahl wählen und den Turniercode teilen.</p><button class="btn secondary" data-action="admin-login" ${!cloudReady ? 'disabled' : ''}>Als Admin anmelden</button><p class="help">Name und Turniercode sind kein starker Zugriffsschutz. Teile den Code nur mit Gästen.</p></div></div></section>`;
 }
 function appHtml() {
   if (!state.teams.length) return waitingHtml();
-  const done = state.matches.filter((match) => match.result).length;
-  return `<section class="hero"><div><div class="eyebrow">${isAdmin() ? 'Admin' : esc(nickname || 'Gast')} / ${done} von ${state.matches.length} Vorrundenspielen</div><h1>Der nächste<br>Wurf zählt.</h1><p>Alle Partien, Zeiten und Tipps live auf jedem Handy. Turniercode: <strong>${esc(code)}</strong></p><button class="btn ghost small" data-action="leave">Turnier verlassen</button></div><div class="hero-note"><strong>${state.teams.length} Teams sind am Start.</strong>${state.teams.map((item) => esc(item.name)).join(' · ')}</div></section>${shareHtml()}
-  ${teamsHtml()}<div id="notice" role="status" aria-live="polite">${noticeHtml()}</div>
-  <section class="section" id="spielplan"><div class="section-head"><div><div class="eyebrow">01 / Zeitplan</div><h2>Drei Blöcke. Ein Finale.</h2></div><p>Jedes Team spielt gegen jedes andere.</p></div><div id="block-cards" class="block-grid">${blockCards()}</div>
-  ${[0, 1, 2].map((block) => `<div class="round-title">Block ${block + 1} <span>${dateText(state.blockTimes[block])} Uhr</span></div><div class="match-list">${state.matches.filter((match) => match.block === block).map((match, index) => matchCard(match, index)).join('')}</div>`).join('')}
-  <div class="round-title">Finale <span>${state.final ? 'Die besten zwei stehen fest' : 'Sobald alle Vorrundenergebnisse vorliegen'}</span></div>${state.final ? matchCard(state.final, 0) : '<div class="empty">Hier erscheinen die beiden besten Teams nach der Vorrunde.</div>'}</section>
-  <section class="section" id="rangliste"><div class="section-head"><div><div class="eyebrow">02 / Tabelle</div><h2>Rangliste</h2></div><p>Live nach jedem Ergebnis.</p></div>${standingsHtml()}</section>
-  ${isAdmin() ? `<section class="section" id="verwaltung"><div class="section-head"><div><div class="eyebrow">03 / Organisation</div><h2>Verwaltung</h2></div></div><div class="admin-grid"><div class="panel"><h3>Zeitplan</h3><p class="muted">Beginn der drei Vorrundenblöcke.</p>${scheduleForm()}</div>
-  <div class="panel alt"><h3>Hinweise</h3><p>Der nächste Block wird in der App angekündigt. Browser-Benachrichtigungen erscheinen 15 Minuten vorher und zum Start, solange diese Seite geöffnet ist.</p><button class="btn ${state.notifications ? 'secondary' : ''}" data-action="notifications">${state.notifications ? 'Benachrichtigungen ausschalten' : 'Browser-Benachrichtigungen aktivieren'}</button><p class="help">${'Notification' in window ? `Browserstatus: ${Notification.permission === 'granted' ? 'erlaubt' : Notification.permission === 'denied' ? 'blockiert' : 'noch nicht erlaubt'}` : 'Dieser Browser unterstützt keine Benachrichtigungen.'}</p></div></div>
-  <div class="panel reset-area"><button class="btn ghost" data-action="leave">Anderes Turnier öffnen</button></div></section>` : `<p class="help">Name und Turniercode sind kein starker Zugriffsschutz. Ergebnisse und Zeiten kann nur der Admin ändern.</p>`}
-  <div id="match-detail"></div>`;
+  if (activeTab === 'team') {
+    const mine = myTeam();
+    return `<section class="team-home"><div class="eyebrow">Deine Auslosung</div><h1>${mine ? `Du bist in ${esc(mine.name)}` : 'Die Teams stehen fest'}</h1>${mine ? `<h2>Deine Teammitglieder</h2><ul class="member-list">${mine.players.map((name) => `<li>${esc(name)}</li>`).join('')}</ul>` : '<p>Du bist keinem Team zugeteilt. Den Spielplan und die Rangliste kannst du trotzdem ansehen.</p>'}<div id="notice" role="status" aria-live="polite">${noticeHtml()}</div></section><details class="other-teams"><summary>Alle Teams ansehen</summary>${teamsHtml()}</details>`;
+  }
+  if (activeTab === 'plan') return `<section class="section" id="spielplan"><div class="section-head"><h1>Spielplan</h1><p>Drei Vorrundenblöcke · 10 Becher pro Team</p></div><div id="block-cards" class="block-grid">${blockCards()}</div>${[0, 1, 2].map((block) => `<div class="round-title">Block ${block + 1} <span>${dateText(state.blockTimes[block])} Uhr</span></div><div class="match-list">${state.matches.filter((match) => match.block === block).map((match, index) => matchCard(match, index)).join('')}</div>`).join('')}<div class="round-title">Finale <span>${state.final ? 'Die besten zwei stehen fest' : 'Nach allen Vorrundenergebnissen'}</span></div>${state.final ? matchCard(state.final, 0) : '<div class="empty">Die Finalteams erscheinen nach der Vorrunde.</div>'}</section><div id="match-detail"></div>`;
+  if (activeTab === 'ranking') return `<section class="section" id="rangliste"><div class="section-head"><h1>Rangliste</h1><p>Live nach jedem Ergebnis</p></div>${standingsHtml()}</section>`;
+  if (activeTab === 'admin' && isAdmin()) return `<section class="section" id="verwaltung"><div class="section-head"><h1>Admin</h1></div><div class="admin-grid"><div class="panel"><h2>Zeitplan</h2>${scheduleForm()}</div><div class="panel alt"><h2>Einladung</h2><p>Turniercode: <strong>${esc(code)}</strong></p>${shareHtml()}</div></div><div class="panel"><h2>Hinweise</h2><button class="btn secondary" data-action="notifications">${state.notifications ? 'Benachrichtigungen ausschalten' : 'Browser-Benachrichtigungen aktivieren'}</button><p class="help">Hinweise erscheinen bei geöffneter Seite.</p></div><button class="btn ghost" data-action="leave">Anderes Turnier öffnen</button></section>`;
+  activeTab = 'team'; return appHtml();
 }
 function detailHtml(match) {
   const locked = match.tipsLocked || !!match.result;
@@ -242,12 +242,16 @@ function detailHtml(match) {
   }).join('');
   return `<section class="section detail-section" id="partie"><div class="section-head"><div><div class="eyebrow">Partie / ${match.id === 'final' ? 'Finale' : `Block ${match.block + 1}`}</div><h2>${esc(team(match.a)?.name)} gegen ${esc(team(match.b)?.name)}</h2></div><button class="btn ghost small" data-action="close">Schließen</button></div>
   <div class="detail-layout"><div class="panel alt"><h3>Spielbeginn</h3><p class="help">Vor Spielbeginn sind Tipps möglich. Der Admin schließt sie mit dem Startknopf.</p>${isAdmin() && !match.result ? `<button class="btn" data-action="start" data-id="${match.id}" ${match.tipsLocked ? 'disabled' : ''}>${match.tipsLocked ? 'Partie läuft' : 'Partie starten & Tipps schließen'}</button>` : `<span class="pill ${locked ? 'live' : ''}">${locked ? 'Partie läuft' : 'Noch offen'}</span>`}</div>
-  <div class="panel"><h3>Becher tippen</h3><p class="inline-note">Ein Tipp pro Team und Partie. Nur die Person, die ihn abgegeben hat, kann ihn vor dem Start ändern.</p>${locked ? '<p class="pill">Tipps geschlossen</p>' : `<form id="tip-form" data-id="${match.id}"><div class="form-row"><div class="field"><label for="tipper">Für welches Team tippst du?</label><select id="tipper" name="tipper">${options}</select></div><div class="field"><label for="tip-target">Wessen Treffer?</label><select id="tip-target" name="target"><option value="${match.a}">${esc(team(match.a)?.name)}</option><option value="${match.b}">${esc(team(match.b)?.name)}</option></select></div><div class="field" style="max-width:90px"><label for="tip-cups">Becher</label><select id="tip-cups" name="cups">${Array.from({ length: 7 }, (_, i) => `<option value="${i}">${i}</option>`).join('')}</select></div><button class="btn" type="submit">Tipp speichern</button></div><p class="error" id="tip-error" role="alert"></p></form>`}<ul class="bet-list">${tipRows || '<li class="muted">Noch keine Tipps.</li>'}</ul></div></div>
-  ${isAdmin() ? `<div class="panel detail-section"><h3>Ergebnis eintragen</h3><p class="inline-note">Getroffene Becher je Team, jeweils 0 bis 6. Ein geändertes Vorrundenergebnis aktualisiert Rangliste und Finalplätze.</p><form id="result-form" data-id="${match.id}"><div class="result-fields"><div class="field"><label for="score-a">${esc(team(match.a)?.name)}</label><input id="score-a" name="a" type="number" min="0" max="6" step="1" inputmode="numeric" value="${match.result?.a ?? ''}" required></div><span class="divider">:</span><div class="field"><label for="score-b">${esc(team(match.b)?.name)}</label><input id="score-b" name="b" type="number" min="0" max="6" step="1" inputmode="numeric" value="${match.result?.b ?? ''}" required></div><button class="btn" type="submit">Ergebnis speichern</button></div><p class="error" id="result-error" role="alert"></p></form>${match.result ? `<button class="btn ghost danger small" data-action="clear-result" data-id="${match.id}">Ergebnis entfernen</button>` : ''}</div>` : ''}</section>`;
+  <div class="panel"><h3>Becher tippen</h3><p class="inline-note">Ein Tipp pro Team und Partie. Nur die Person, die ihn abgegeben hat, kann ihn vor dem Start ändern.</p>${locked ? '<p class="pill">Tipps geschlossen</p>' : `<form id="tip-form" data-id="${match.id}"><div class="form-row"><div class="field"><label for="tipper">Für welches Team tippst du?</label><select id="tipper" name="tipper">${options}</select></div><div class="field"><label for="tip-target">Wessen Treffer?</label><select id="tip-target" name="target"><option value="${match.a}">${esc(team(match.a)?.name)}</option><option value="${match.b}">${esc(team(match.b)?.name)}</option></select></div><div class="field" style="max-width:90px"><label for="tip-cups">Becher</label><select id="tip-cups" name="cups">${Array.from({ length: 11 }, (_, i) => `<option value="${i}">${i}</option>`).join('')}</select></div><button class="btn" type="submit">Tipp speichern</button></div><p class="error" id="tip-error" role="alert"></p></form>`}<ul class="bet-list">${tipRows || '<li class="muted">Noch keine Tipps.</li>'}</ul></div></div>
+  ${isAdmin() ? `<div class="panel detail-section"><h3>Ergebnis eintragen</h3><p class="inline-note">Getroffene Becher je Team, jeweils 0 bis 10. Ein geändertes Vorrundenergebnis aktualisiert Rangliste und Finalplätze.</p><form id="result-form" data-id="${match.id}"><div class="result-fields"><div class="field"><label for="score-a">${esc(team(match.a)?.name)}</label><input id="score-a" name="a" type="number" min="0" max="10" step="1" inputmode="numeric" value="${match.result?.a ?? ''}" required></div><span class="divider">:</span><div class="field"><label for="score-b">${esc(team(match.b)?.name)}</label><input id="score-b" name="b" type="number" min="0" max="10" step="1" inputmode="numeric" value="${match.result?.b ?? ''}" required></div><button class="btn" type="submit">Ergebnis speichern</button></div><p class="error" id="result-error" role="alert"></p></form>${match.result ? `<button class="btn ghost danger small" data-action="clear-result" data-id="${match.id}">Ergebnis entfernen</button>` : ''}</div>` : ''}</section>`;
 }
 function render() {
   $('#app').innerHTML = state ? appHtml() : user && !user.isAnonymous && cloudReady ? setupHtml() : lobbyHtml();
-  const nav = $('.topbar nav'); if (nav) nav.hidden = !state;
+  const nav = $('.topbar nav');
+  if (nav) {
+    nav.hidden = !state?.teams.length;
+    nav.innerHTML = nav.hidden ? '' : [['team', 'Mein Team'], ['plan', 'Spielplan'], ['ranking', 'Rangliste'], ...(isAdmin() ? [['admin', 'Admin']] : [])].map(([tab, label]) => `<button type="button" data-tab="${tab}" ${activeTab === tab ? 'aria-current="page"' : ''}>${label}</button>`).join('');
+  }
   if (state && selectedMatch) {
     const match = matchById(selectedMatch);
     if (match) $('#match-detail').innerHTML = detailHtml(match);
@@ -285,6 +289,8 @@ function checkNotifications() {
 }
 
 document.addEventListener('click', async (event) => {
+  const tab = event.target.closest('[data-tab]');
+  if (tab) { activeTab = tab.dataset.tab; selectedMatch = null; render(); window.scrollTo(0, 0); return; }
   const button = event.target.closest('[data-action]'); if (!button) return;
   const action = button.dataset.action, id = button.dataset.id;
   if (action === 'copy-url') {
@@ -332,8 +338,11 @@ document.addEventListener('click', async (event) => {
   if (!isAdmin()) return;
   if (action === 'draw' && !state.teams.length) {
     if (players.length < state.teamCount) { $('#draw-error').textContent = `Mindestens ${state.teamCount} Anmeldungen nötig.`; return; }
-    const mixed = shuffle(players.map((player) => player.nickname));
-    state.teams = Array.from({ length: state.teamCount }, (_, index) => ({ id: randomId(), name: `Team ${index + 1}`, players: mixed.filter((_, position) => position % state.teamCount === index) }));
+    const mixed = shuffle(players);
+    state.teams = Array.from({ length: state.teamCount }, (_, index) => {
+      const members = mixed.filter((_, position) => position % state.teamCount === index);
+      return { id: randomId(), name: `Team ${index + 1}`, players: members.map((person) => person.nickname), memberUids: members.map((person) => person.uid) };
+    });
     state.matches = makeMatches(state.teams);
     try { await save(); toast('Teams ausgelost. Spielplan ist bereit!'); } catch { state.teams = []; state.matches = []; }
     render(); return;
@@ -391,7 +400,7 @@ document.addEventListener('submit', async (event) => {
     const existing = match.tips.find((tip) => tip.teamId === teamId);
     if (existing && existing.uid !== user?.uid) { $('#tip-error').textContent = 'Für dieses Team wurde schon getippt. Nur die tippende Person kann den Tipp ändern.'; return; }
     const targetId = form.elements.namedItem('target').value, cups = Number(form.elements.namedItem('cups').value);
-    if (![match.a, match.b].includes(targetId) || !Number.isInteger(cups) || cups < 0 || cups > 6) return;
+    if (![match.a, match.b].includes(targetId) || !Number.isInteger(cups) || cups < 0 || cups > 10) return;
     try { await saveTip(code, match, { nickname: nickname || 'Admin', teamId, targetId, cups }); toast('Tipp gespeichert.'); }
     catch (error) { $('#tip-error').textContent = `Tipp konnte nicht gespeichert werden: ${error.message}`; }
     return;
@@ -399,7 +408,7 @@ document.addEventListener('submit', async (event) => {
   if (form.id === 'result-form') {
     if (!isAdmin()) return;
     const a = Number(form.elements.namedItem('a').value), b = Number(form.elements.namedItem('b').value);
-    if (![a, b].every((value) => Number.isInteger(value) && value >= 0 && value <= 6)) { $('#result-error').textContent = 'Bitte je Team 0 bis 6 Becher eintragen.'; return; }
+    if (![a, b].every((value) => Number.isInteger(value) && value >= 0 && value <= 10)) { $('#result-error').textContent = 'Bitte je Team 0 bis 10 Becher eintragen.'; return; }
     if (match.id === 'final' && a === b) { $('#result-error').textContent = 'Im Finale muss ein Sieger feststehen.'; return; }
     match.result = { a, b }; match.tipsLocked = true;
     if (match.id !== 'final') syncFinal();

@@ -12,7 +12,7 @@ service cloud.firestore {
         && tip.uid == request.auth.uid
         && tip.nickname is string && tip.nickname.size() > 0 && tip.nickname.size() <= 24
         && tip.matchId is string && tip.teamId is string && tip.targetId is string
-        && tip.cups is int && tip.cups >= 0 && tip.cups <= 6
+        && tip.cups is int && tip.cups >= 0 && tip.cups <= 10
         && event.locked.keys().hasAny([tip.matchId])
         && (event.locked[tip.matchId] == false || event.adminUid == request.auth.uid)
         && event.teamIds.hasAny([tip.teamId])
