@@ -24,24 +24,27 @@ export function signInAdmin() { return authApi.signInWithPopup(auth, new authApi
 
 const tournamentRef = (code) => storeApi.doc(db, 'tournaments', code);
 const tipsRef = (code) => storeApi.collection(db, 'tournaments', code, 'tips');
+const playersRef = (code) => storeApi.collection(db, 'tournaments', code, 'players');
 
-export function listen(code, onTournament, onTips, onError) {
+export function listen(code, onTournament, onTips, onPlayers, onError) {
   const offTournament = storeApi.onSnapshot(tournamentRef(code), (snapshot) => onTournament(snapshot.exists() ? snapshot.data() : null), onError);
   const offTips = storeApi.onSnapshot(tipsRef(code), (snapshot) => onTips(snapshot.docs.map((item) => item.data())), onError);
-  return () => { offTournament(); offTips(); };
+  const offPlayers = storeApi.onSnapshot(playersRef(code), (snapshot) => onPlayers(snapshot.docs.map((item) => item.data())), onError);
+  return () => { offTournament(); offTips(); offPlayers(); };
 }
 
 function payload(state, adminUid) {
   const matches = [...state.matches, ...(state.final ? [state.final] : [])];
-  const plainMatch = (match) => ({ ...match, tips: [] });
+  const plainMatch = ({ timer, ...match }) => ({ ...match, tips: [] });
   return {
     adminUid,
+    teamCount: state.teamCount || state.teams.length,
     teams: state.teams,
     teamIds: state.teams.map((team) => team.id),
     matches: state.matches.map(plainMatch),
     final: state.final ? plainMatch(state.final) : null,
     blockTimes: state.blockTimes,
-    locked: Object.fromEntries(matches.map((match) => [match.id, !!(match.tipsLocked || match.timer.started || match.result)])),
+    locked: Object.fromEntries(matches.map((match) => [match.id, !!(match.tipsLocked || match.result)])),
     matchTeams: Object.fromEntries(matches.map((match) => [match.id, [match.a, match.b]]))
   };
 }
@@ -55,4 +58,10 @@ export function saveTournament(code, state) {
 export function saveTip(code, match, tip) {
   const id = `${match.id}_${tip.teamId}_${match.a}_${match.b}`;
   return storeApi.setDoc(storeApi.doc(tipsRef(code), id), { ...tip, matchId: match.id, a: match.a, b: match.b, uid: currentUser().uid });
+}
+export async function registerPlayer(code, nickname) {
+  const snapshot = await storeApi.getDoc(tournamentRef(code));
+  if (!snapshot.exists()) throw new Error('Turniercode nicht gefunden.');
+  if (snapshot.data().teams.length) return false;
+  return storeApi.setDoc(storeApi.doc(playersRef(code), currentUser().uid), { uid: currentUser().uid, nickname });
 }

@@ -42,6 +42,20 @@ service cloud.firestore {
           && validTip(code, tipId);
         allow delete: if false;
       }
+
+      match /players/{playerId} {
+        allow read: if signedIn();
+        allow create, update: if signedIn()
+          && playerId == request.auth.uid
+          && parent(code).teams.size() == 0
+          && request.resource.data.keys().hasOnly(['uid', 'nickname'])
+          && request.resource.data.keys().hasAll(['uid', 'nickname'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.nickname is string
+          && request.resource.data.nickname.size() > 0
+          && request.resource.data.nickname.size() <= 24;
+        allow delete: if false;
+      }
     }
   }
 }
